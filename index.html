@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Температурный график</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+        background: #0b1220;
+        color: #e8eefc;
+        display: grid;
+        place-items: center;
+        min-height: 100svh;
+      }
+      .card {
+        width: min(980px, calc(100vw - 32px));
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 16px;
+        padding: 18px 18px 14px;
+        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 12px;
+        letter-spacing: 0.2px;
+      }
+      .meta {
+        margin: 0 0 12px;
+        opacity: 0.85;
+        font-size: 13px;
+        line-height: 1.35;
+      }
+      canvas {
+        width: 100%;
+        height: 420px;
+        display: block;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.03);
+      }
+      .hint {
+        margin: 10px 0 0;
+        font-size: 12px;
+        opacity: 0.75;
+      }
+      button {
+        margin-top: 10px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.08);
+        color: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      @media (prefers-color-scheme: light) {
+        body {
+          background: #f4f7ff;
+          color: #121826;
+        }
+        .card {
+          background: rgba(0, 0, 0, 0.03);
+          border: 1px solid rgba(0, 0, 0, 0.08);
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+        }
+        canvas {
+          background: rgba(0, 0, 0, 0.02);
+        }
+        button {
+          border: 1px solid rgba(0, 0, 0, 0.12);
+          background: rgba(0, 0, 0, 0.04);
+        }
+        button:hover {
+          background: rgba(0, 0, 0, 0.06);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>Температурный график</h1>
+      <p class="meta">
+        Линейный график температуры по 24 часам (случайные данные 10–30&nbsp;°C).
+      </p>
+      <canvas id="chart" aria-label="График температуры"></canvas>
+      <button id="regen" type="button">Сгенерировать заново</button>
+      <p class="hint">Откройте файл в браузере — всё работает без библиотек.</p>
+    </main>
+
+    <script>
+      (function () {
+        /** @param {number} min */
+        /** @param {number} max */
+        function randIntInclusive(min, max) {
+          return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        /** @param {number} v */
+        function formatTemp(v) {
+          return `${v}°C`;
+        }
+
+        const canvas = document.getElementById("chart");
+        const ctx = canvas.getContext("2d");
+        const regenBtn = document.getElementById("regen");
+
+        const HOURS = 24;
+        const MIN_TEMP = 10;
+        const MAX_TEMP = 30;
+
+        const padding = { left: 56, right: 18, top: 18, bottom: 44 };
+
+        function makeData() {
+          return Array.from({ length: HOURS }, () =>
+            randIntInclusive(MIN_TEMP, MAX_TEMP),
+          );
+        }
+
+        let data = makeData();
+
+        function resizeCanvasForDPR() {
+          const dpr = Math.max(1, Math.floor(window.devicePixelRatio || 1));
+          const cssWidth = Math.max(320, canvas.clientWidth);
+          const cssHeight = Math.max(260, canvas.clientHeight);
+          canvas.width = Math.floor(cssWidth * dpr);
+          canvas.height = Math.floor(cssHeight * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function draw() {
+          resizeCanvasForDPR();
+
+          const w = canvas.clientWidth;
+          const h = canvas.clientHeight;
+          ctx.clearRect(0, 0, w, h);
+
+          const plotW = w - padding.left - padding.right;
+          const plotH = h - padding.top - padding.bottom;
+          const originX = padding.left;
+          const originY = h - padding.bottom;
+
+          const yMin = MIN_TEMP;
+          const yMax = MAX_TEMP;
+
+          const xStep = plotW / (HOURS - 1);
+
+          function xFor(i) {
+            return originX + i * xStep;
+          }
+          function yFor(temp) {
+            const t = (temp - yMin) / (yMax - yMin);
+            return originY - t * plotH;
+          }
+
+          // Colors (work in both schemes)
+          const axis = "rgba(255,255,255,0.75)";
+          const grid = "rgba(255,255,255,0.12)";
+          const text = "rgba(255,255,255,0.82)";
+          const line = "#69b7ff";
+          const pointFill = "#0b1220";
+          const pointStroke = "#cfe7ff";
+
+          // Detect light scheme for better contrast
+          const isLight =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: light)").matches;
+          const axisL = isLight ? "rgba(0,0,0,0.65)" : axis;
+          const gridL = isLight ? "rgba(0,0,0,0.10)" : grid;
+          const textL = isLight ? "rgba(0,0,0,0.75)" : text;
+          const pointFillL = isLight ? "#f4f7ff" : pointFill;
+
+          // Grid + y labels
+          ctx.save();
+          ctx.lineWidth = 1;
+          ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+
+          const yTicks = 5; // 10, 15, 20, 25, 30
+          for (let i = 0; i <= yTicks; i++) {
+            const temp = yMin + ((yMax - yMin) * i) / yTicks;
+            const y = yFor(temp);
+
+            ctx.strokeStyle = gridL;
+            ctx.beginPath();
+            ctx.moveTo(originX, y);
+            ctx.lineTo(originX + plotW, y);
+            ctx.stroke();
+
+            ctx.fillStyle = textL;
+            ctx.fillText(formatTemp(Math.round(temp)), originX - 10, y);
+          }
+          ctx.restore();
+
+          // Axes
+          ctx.save();
+          ctx.strokeStyle = axisL;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          // y-axis
+          ctx.moveTo(originX, padding.top);
+          ctx.lineTo(originX, originY);
+          // x-axis
+          ctx.moveTo(originX, originY);
+          ctx.lineTo(originX + plotW, originY);
+          ctx.stroke();
+          ctx.restore();
+
+          // x labels (every 3 hours)
+          ctx.save();
+          ctx.fillStyle = textL;
+          ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.strokeStyle = gridL;
+          ctx.lineWidth = 1;
+
+          for (let hour = 0; hour < HOURS; hour += 3) {
+            const x = xFor(hour);
+            // tick
+            ctx.beginPath();
+            ctx.moveTo(x, originY);
+            ctx.lineTo(x, originY + 6);
+            ctx.stroke();
+            ctx.fillText(`${hour}:00`, x, originY + 10);
+          }
+          ctx.restore();
+
+          // Polyline
+          ctx.save();
+          ctx.strokeStyle = line;
+          ctx.lineWidth = 2.5;
+          ctx.lineJoin = "round";
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          for (let i = 0; i < data.length; i++) {
+            const x = xFor(i);
+            const y = yFor(data[i]);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          // Points
+          ctx.save();
+          ctx.lineWidth = 2;
+          for (let i = 0; i < data.length; i++) {
+            const x = xFor(i);
+            const y = yFor(data[i]);
+            ctx.fillStyle = pointFillL;
+            ctx.strokeStyle = pointStroke;
+            ctx.beginPath();
+            ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Title inside plot
+          ctx.save();
+          ctx.fillStyle = textL;
+          ctx.font = "600 12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText("Температура, °C", originX + 8, padding.top + 6);
+          ctx.restore();
+        }
+
+        function regenerate() {
+          data = makeData();
+          draw();
+        }
+
+        window.addEventListener("resize", draw);
+        regenBtn.addEventListener("click", regenerate);
+
+        draw();
+      })();
+    </script>
+  </body>
+</html>
